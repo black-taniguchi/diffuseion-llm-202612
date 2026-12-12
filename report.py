@@ -46,6 +46,11 @@ def summarize(rows):
         for t in sorted({r["task"] for r in scored}):
             trs = [r for r in scored if r["task"] == t]
             by_task[t] = round(100 * sum(r["correct"] for r in trs) / len(trs), 1)
+        by_lang = {}
+        for lang in ("ja", "en"):
+            lrs = [r for r in scored if r.get("lang") == lang]
+            if lrs:
+                by_lang[lang] = round(100 * sum(r["correct"] for r in lrs) / len(lrs), 1)
         speeds = [r["chars_per_sec"] for r in rs if r.get("chars_per_sec")]
         toks = [r["tok_per_sec"] for r in rs if r.get("tok_per_sec")]
         # 主判定 (H1) は英語タスクのみ。日本語系は FLUNG が公式に
@@ -55,7 +60,7 @@ def summarize(rows):
         out.append({
             "host": host, "variant": variant, "cfg": cfg, "n": len(rs),
             "errors": sum(1 for r in rs if r.get("error")),
-            "by_task": by_task,
+            "by_task": by_task, "by_lang": by_lang,
             "mean_score": round(statistics.mean(primary), 1) if primary else None,
             "chars_per_sec_median": round(statistics.median(speeds), 1) if speeds else None,
             "tok_per_sec_median": round(statistics.median(toks), 1) if toks else None,
@@ -82,7 +87,7 @@ def main():
     for s in summary:
         lines.append(
             f"- {s['host']} / {s['variant']} / {s['cfg']}: "
-            f"平均 {s['mean_score']} 点 {s['by_task']}, "
+            f"平均 {s['mean_score']} 点 {s['by_task']} 言語別 {s['by_lang']}, "
             f"{s['chars_per_sec_median']} 文字/秒, "
             f"{s['tok_per_sec_median']} tok/秒, n={s['n']}, error={s['errors']}")
     lines += ["", "## 判定 (事前登録 H1)", "",

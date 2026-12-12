@@ -1,50 +1,50 @@
-{"task": "japanese", "id": "jp-0-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-0-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-0-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-0-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-0-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
-{"task": "japanese", "id": "jp-1-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-1-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-1-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-1-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-1-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
-{"task": "japanese", "id": "jp-2-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-2-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-2-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-2-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-2-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
-{"task": "japanese", "id": "jp-3-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-3-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-3-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-3-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-3-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
-{"task": "japanese", "id": "jp-4-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-4-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-4-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-4-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-4-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
-{"task": "japanese", "id": "jp-5-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-5-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-5-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-5-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-5-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
-{"task": "japanese", "id": "jp-6-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-6-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-6-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-6-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-6-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
-{"task": "japanese", "id": "jp-7-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-7-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-7-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-7-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-7-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
-{"task": "japanese", "id": "jp-8-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-8-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-8-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-8-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-8-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
-{"task": "japanese", "id": "jp-9-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
-{"task": "japanese", "id": "jp-9-1", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
-{"task": "japanese", "id": "jp-9-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
-{"task": "japanese", "id": "jp-9-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
-{"task": "japanese", "id": "jp-9-4", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-0", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n拡散言語モデルは文章全体を並列に推敲して生成する。自己回帰モデルより速い可能性があるが、品質では劣る場合がある。Apple Siliconでは演算が律速になりやすい。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-0", "prompt": "「拡散モデル」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["拡散モデル"]}}
+{"task": "japanese", "id": "jp-date-0", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n会議は2026年12月25日14時に始まる。", "checker": {"type": "exact", "value": "2026-12-25"}}
+{"task": "japanese", "id": "jp-amt-0", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n請求額は12,800円です。", "checker": {"type": "regex", "pattern": "12800|12,800"}}
+{"task": "japanese", "id": "jp-topic-0", "prompt": "です・ます調で、猫について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-1", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n近所の図書館が改装を終えて再開した。閲覧席は以前の倍に増え、夜10時まで開館する。学習室は事前予約制になった。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-1", "prompt": "「図書館」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["図書館"]}}
+{"task": "japanese", "id": "jp-date-1", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n締切は2027年1月9日である。", "checker": {"type": "exact", "value": "2027-01-09"}}
+{"task": "japanese", "id": "jp-amt-1", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n予算は450,000円に決まった。", "checker": {"type": "regex", "pattern": "450000|450,000"}}
+{"task": "japanese", "id": "jp-topic-1", "prompt": "です・ます調で、雨の日の散歩について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-2", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n今年の米の作柄は平年並みだった。猛暑の影響で一等米の比率は下がったが、収量は前年を上回った。価格は高止まりしている。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-2", "prompt": "「自転車」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["自転車"]}}
+{"task": "japanese", "id": "jp-date-2", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n発売日は2026年11月3日に決まった。", "checker": {"type": "exact", "value": "2026-11-03"}}
+{"task": "japanese", "id": "jp-amt-2", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n参加費は3,500円である。", "checker": {"type": "regex", "pattern": "3500|3,500"}}
+{"task": "japanese", "id": "jp-topic-2", "prompt": "です・ます調で、朝食について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-3", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n新しい登山道が開通した。標高差は800メートルで、途中に水場が2か所ある。冬季は積雪のため通行止めになる。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-3", "prompt": "「味噌汁」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["味噌汁"]}}
+{"task": "japanese", "id": "jp-date-3", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n点検は2027年2月28日9時から行う。", "checker": {"type": "exact", "value": "2027-02-28"}}
+{"task": "japanese", "id": "jp-amt-3", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n売上は98,200,000円だった。", "checker": {"type": "regex", "pattern": "98200000|98,200,000"}}
+{"task": "japanese", "id": "jp-topic-3", "prompt": "です・ます調で、古い時計について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-4", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n市は来年度からごみ収集を週2回に減らす。分別区分は変わらない。大型ごみの申込みはオンラインのみになる。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-4", "prompt": "「天文台」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["天文台"]}}
+{"task": "japanese", "id": "jp-date-4", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n申込みは2026年10月17日に締め切られた。", "checker": {"type": "exact", "value": "2026-10-17"}}
+{"task": "japanese", "id": "jp-amt-4", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n家賃は86,000円です。", "checker": {"type": "regex", "pattern": "86000|86,000"}}
+{"task": "japanese", "id": "jp-topic-4", "prompt": "です・ます調で、海辺の町について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-5", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n観測史上、今年の夏は平均気温が最も高かった。熱帯夜は42日を数えた。降水量は平年の7割にとどまった。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-5", "prompt": "「港町」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["港町"]}}
+{"task": "japanese", "id": "jp-date-5", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n開幕戦は2027年3月26日に行われる。", "checker": {"type": "exact", "value": "2027-03-26"}}
+{"task": "japanese", "id": "jp-amt-5", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n修理代は27,450円かかった。", "checker": {"type": "regex", "pattern": "27450|27,450"}}
+{"task": "japanese", "id": "jp-topic-5", "prompt": "です・ます調で、冬の星空について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-6", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n地元の酒蔵が海外輸出を始めた。輸出先はまずシンガポールと台湾で、現地の飲食店向けに小瓶を出す。生産量は当面増やさない。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-6", "prompt": "「実験室」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["実験室"]}}
+{"task": "japanese", "id": "jp-date-6", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n納期は2026年12月1日までとされた。", "checker": {"type": "exact", "value": "2026-12-01"}}
+{"task": "japanese", "id": "jp-amt-6", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n寄付金は1,000,000円に達した。", "checker": {"type": "regex", "pattern": "1000000|1,000,000"}}
+{"task": "japanese", "id": "jp-topic-6", "prompt": "です・ます調で、手紙を書くことについて100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-7", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n橋の補修工事は来月から始まる。工事期間中は片側交互通行になる。完了は来年3月の予定である。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-7", "prompt": "「夕焼け」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["夕焼け"]}}
+{"task": "japanese", "id": "jp-date-7", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n誕生日は1990年5月14日である。", "checker": {"type": "exact", "value": "1990-05-14"}}
+{"task": "japanese", "id": "jp-amt-7", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n運賃は640円である。", "checker": {"type": "regex", "pattern": "640"}}
+{"task": "japanese", "id": "jp-topic-7", "prompt": "です・ます調で、山登りについて100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-8", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n大学の研究チームが新しい触媒を発表した。反応温度を200度下げられるという。実用化には5年ほどかかる見込みだ。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-8", "prompt": "「郵便局」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["郵便局"]}}
+{"task": "japanese", "id": "jp-date-8", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n観測は2027年4月8日未明に実施された。", "checker": {"type": "exact", "value": "2027-04-08"}}
+{"task": "japanese", "id": "jp-amt-8", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n見積もりは215,900円だった。", "checker": {"type": "regex", "pattern": "215900|215,900"}}
+{"task": "japanese", "id": "jp-topic-8", "prompt": "です・ます調で、図書館について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}
+{"task": "japanese", "id": "jp-sum-9", "prompt": "次の文を3つの箇条書きで要約してください。各行は「- 」で始めてください。\n\n駅前の商店街に新しいパン屋が開店した。朝7時開店で、焼きたての食パンが人気だ。日曜は定休日である。", "checker": {"type": "bullet_count", "count": 3}}
+{"task": "japanese", "id": "jp-word-9", "prompt": "「雪山」という語を必ず含めて、50字以内で一文を書いてください。説明は不要です。", "checker": {"type": "contains_all", "words": ["雪山"]}}
+{"task": "japanese", "id": "jp-date-9", "prompt": "次の文から日付だけを YYYY-MM-DD 形式で抜き出してください。日付だけを出力してください。\n\n移転は2026年9月30日に完了した。", "checker": {"type": "exact", "value": "2026-09-30"}}
+{"task": "japanese", "id": "jp-amt-9", "prompt": "次の文から金額だけを数字で抜き出してください。数字だけを出力してください。\n\n賞金は5,000,000円に設定された。", "checker": {"type": "regex", "pattern": "5000000|5,000,000"}}
+{"task": "japanese", "id": "jp-topic-9", "prompt": "です・ます調で、自転車通勤について100字以内で書いてください。", "checker": {"type": "max_chars", "limit": 100}}

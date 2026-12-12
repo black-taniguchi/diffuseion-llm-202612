@@ -86,7 +86,7 @@ PROFILES = {
 }
 
 TASK_LIMITS = {"gsm8k": 200, "humaneval": 164, "ifeval": 200,
-               "japanese": 50, "constraint": 50}
+               "japanese": 50, "constraint": 50, "bilingual": 100}
 MAX_NEW_TOKENS = 512
 
 
@@ -94,7 +94,7 @@ MAX_NEW_TOKENS = 512
 def load_tasks(kind, limit):
     tasks = []
     if kind in ("builtin", "all"):
-        for name in ("japanese", "constraint"):
+        for name in ("japanese", "constraint", "bilingual"):
             path = DATA_DIR / f"{name}.jsonl"
             if path.exists():
                 tasks += [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
@@ -169,7 +169,7 @@ def run_checker(checker, text):
     t = checker["type"]
     body = text.strip()
     if t == "contains_all":
-        missing = [w for w in checker["words"] if w not in body]
+        missing = [w for w in checker["words"] if w.lower() not in body.lower()]
         return not missing, f"missing={missing}"
     if t == "char_count":
         n = len(re.sub(r"\s", "", body))
@@ -180,6 +180,9 @@ def run_checker(checker, text):
     if t == "max_chars":
         n = len(re.sub(r"\s", "", body))
         return n <= checker["limit"], f"chars={n}"
+    if t == "max_words":
+        n = len(body.split())
+        return n <= checker["limit"], f"words={n}"
     if t == "regex":
         return bool(re.search(checker["pattern"], body, re.S)), ""
     if t == "line_heads":
@@ -327,6 +330,7 @@ def run_profile(profile_name, mock=False, variants=None):
                     rec = {"variant": vname, "repo": var["repo"],
                            "regime": var["regime"], "cfg": cfg, "seed": seed,
                            "task": task["task"], "task_id": task["id"],
+                           "lang": task.get("lang"), "pair_id": task.get("pair_id"),
                            "prompt_sha": hashlib.sha256(
                                task["prompt"].encode()).hexdigest()[:12]}
                     t0 = time.perf_counter()
@@ -336,6 +340,10 @@ def run_profile(profile_name, mock=False, variants=None):
                         rec["output"] = out["text"]
                         rec["out_tokens"] = out.get("tokens")
                         rec["out_chars"] = len(out["text"])
+                        # 日本語崩壊の観測用: 出力中の日本語文字比率。
+                        # 英語化・言語切替が起きるとここが落ちる。
+                        jp = len(re.findall(r"[ぁ-んァ-ヶ一-龠]", out["text"]))
+                        rec["jp_ratio"] = round(jp / max(1, rec["out_chars"]), 3)
                         if rec["wall_sec"] > 0:
                             rec["chars_per_sec"] = round(
                                 rec["out_chars"] / rec["wall_sec"], 2)
