@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.1.0
+# Version: 0.2.0
 """results/*/results.jsonl を集計し、note 用詳細原稿と X 投稿原稿を作る。
 
 投稿はしない。原稿を results/report-*/ に書き出すだけ。
@@ -25,6 +25,7 @@ def load_all():
             if line.strip():
                 r = json.loads(line)
                 r["_run"] = p.parent.name
+                r["_profile"] = env.get("profile", "?")
                 r["_host"] = env.get("hostname", "?")
                 r["_cpu"] = env.get("cpu", "?")
                 rows.append(r)
@@ -32,15 +33,21 @@ def load_all():
 
 
 def summarize(rows):
-    """(host, variant, cfg) ごとに品質と速度を集計。"""
+    """(host, profile, variant, cfg) ごとに品質と速度を集計。
+
+    profile を分けないと、smoke の生成が pilot/full の集計に混ざり、
+    内蔵タスクの先頭問題が二重計上される (smoke と pilot は同じ
+    host/variant/cfg/seed で先頭問題を共有するため)。
+    """
     groups = defaultdict(list)
     for r in rows:
         if "task" not in r:
             continue
-        key = (r["_host"], r["variant"], json.dumps(r["cfg"], sort_keys=True))
+        key = (r["_host"], r.get("_profile", "?"), r["variant"],
+               json.dumps(r["cfg"], sort_keys=True))
         groups[key].append(r)
     out = []
-    for (host, variant, cfg), rs in sorted(groups.items()):
+    for (host, profile, variant, cfg), rs in sorted(groups.items()):
         scored = [r for r in rs if r.get("correct") is not None]
         by_task = {}
         for t in sorted({r["task"] for r in scored}):
@@ -58,7 +65,9 @@ def summarize(rows):
         primary = [v for k, v in by_task.items()
                    if k in ("gsm8k", "humaneval", "ifeval")]
         out.append({
-            "host": host, "variant": variant, "cfg": cfg, "n": len(rs),
+            "host": host, "profile": profile, "variant": variant,
+            "cfg": cfg, "n": len(rs),
+            "runs": sorted({r["_run"] for r in rs}),
             "errors": sum(1 for r in rs if r.get("error")),
             "by_task": by_task, "by_lang": by_lang,
             "mean_score": round(statistics.mean(primary), 1) if primary else None,
@@ -86,7 +95,7 @@ def main():
              "## 集計", ""]
     for s in summary:
         lines.append(
-            f"- {s['host']} / {s['variant']} / {s['cfg']}: "
+            f"- {s['host']} / {s['profile']} / {s['variant']} / {s['cfg']}: "
             f"平均 {s['mean_score']} 点 {s['by_task']} 言語別 {s['by_lang']}, "
             f"{s['chars_per_sec_median']} 文字/秒, "
             f"{s['tok_per_sec_median']} tok/秒, n={s['n']}, error={s['errors']}")
@@ -97,12 +106,17 @@ def main():
               "results.jsonl の error / score_detail から代表例を引く。"]
     (outdir / "note.md").write_text("\n".join(lines) + "\n")
 
+    # X 原稿の代表値は smoke を除き、full > quant > pilot の優先で選ぶ。
+    # 同じ profile 内では主判定平均の高い設定を代表にする。
+    priority = {"full": 3, "quant": 2, "pilot": 1}
     best = {}
     for s in summary:
-        if s["mean_score"] is not None:
-            cur = best.get(s["variant"])
-            if cur is None or s["mean_score"] > cur["mean_score"]:
-                best[s["variant"]] = s
+        if s["mean_score"] is None or s["profile"] not in priority:
+            continue
+        cur = best.get(s["variant"])
+        if cur is None or (priority[s["profile"]], s["mean_score"]) > \
+                (priority[cur["profile"]], cur["mean_score"]):
+            best[s["variant"]] = s
     x = ["FLUNG 8B（flow）とDiffusionGemma（離散拡散）を同じMac・同じ問題で比較しました。"]
     for v, s in sorted(best.items()):
         x.append(f"{v}: 平均{s['mean_score']}点 / {s['chars_per_sec_median']}文字/秒")
