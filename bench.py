@@ -1,0 +1,385 @@
+# -*- coding: utf-8 -*-
+# Version: 0.1.0
+"""FLUNG 8B vs DiffusionGemma 比較実験ハーネス。
+
+両マシン (M1 Ultra / M5 Max) で同一条件を回すための単一スクリプト。
+サブコマンド: doctor / smoke / run / report
+生成は 1 件 1 行 JSONL に全記録する。採点は生成と同時に行い、
+失敗 (クラッシュ・空出力・打ち切り) も行として残す。
+"""
+import argparse
+import hashlib
+import inspect
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MODELS_DIR = ROOT / "models"
+DATA_DIR = ROOT / "data"
+RESULTS_DIR = ROOT / "results"
+
+# ---- 実験条件の定義 -------------------------------------------------------
+# variant: 実際にロードする重み。regime: practical (推奨量子化) /
+# quant (bf16 と 8/4bit の部分比較)
+VARIANTS = {
+    "flung-8bit": {
+        "family": "flung", "regime": "practical",
+        "repo": "Xylolabs/flung-8b-MLX-8bit", "adapter": "flung_mlx",
+    },
+    "flung-4bit": {
+        "family": "flung", "regime": "quant",
+        "repo": "Xylolabs/flung-8b-MLX-4bit", "adapter": "flung_mlx",
+    },
+    "flung-bf16": {
+        "family": "flung", "regime": "quant",
+        "repo": "black-forest-labs/flung-8b", "adapter": "flung_torch",
+    },
+    "dg-optiq4": {
+        "family": "diffusiongemma", "regime": "practical",
+        "repo": "mlx-community/diffusiongemma-26B-A4B-it-OptiQ-4bit",
+        "adapter": "optiq",
+    },
+    "dg-bf16": {
+        "family": "diffusiongemma", "regime": "quant",
+        "repo": "google/diffusiongemma-26B-A4B-it", "adapter": "optiq",
+    },
+}
+
+# スイープ軸。既定設定を先頭に置く (品質低下の基準点)。
+SWEEPS = {
+    "flung": [
+        {"steps": 64, "stable_stop": 4},
+        {"steps": 32, "stable_stop": 4},
+        {"steps": 16, "stable_stop": 4},
+        {"steps": 32, "stable_stop": 0},
+        {"steps": 64, "stable_stop": 0},
+    ],
+    "diffusiongemma": [
+        {"sampler": "confidence-threshold", "max_steps": 48},
+        {"sampler": "confidence-threshold", "max_steps": 24},
+        {"sampler": "confidence-threshold", "max_steps": 12},
+        {"sampler": "entropy-bound", "max_steps": 48},
+        {"sampler": "entropy-bound", "max_steps": 24},
+    ],
+}
+
+PROFILES = {
+    # 初期テスト: 既定設定のみ、内蔵タスク数問。動くかどうかの確認用。
+    "smoke": {"variants": ["flung-8bit", "dg-optiq4"], "sweep": 1,
+              "tasks": "builtin", "limit": 4, "seeds": [1]},
+    # パイロット: 既定設定のみ各タスク 20 問。数字で結論を言わない。
+    "pilot": {"variants": ["flung-8bit", "dg-optiq4"], "sweep": 1,
+              "tasks": "all", "limit": 20, "seeds": [1]},
+    # 本番: スイープ全点、シード 3 回。
+    "full": {"variants": ["flung-8bit", "dg-optiq4"], "sweep": None,
+             "tasks": "all", "limit": None, "seeds": [1, 2, 3]},
+    # 量子化の部分比較: bf16 vs 8/4bit、既定設定・サブセットのみ。
+    "quant": {"variants": ["flung-bf16", "flung-8bit", "flung-4bit",
+                           "dg-bf16", "dg-optiq4"],
+              "sweep": 1, "tasks": "all", "limit": 50, "seeds": [1, 2, 3]},
+}
+
+TASK_LIMITS = {"gsm8k": 200, "humaneval": 164, "ifeval": 200,
+               "japanese": 50, "constraint": 50}
+MAX_NEW_TOKENS = 512
+
+
+# ---- タスク ---------------------------------------------------------------
+def load_tasks(kind, limit):
+    tasks = []
+    if kind in ("builtin", "all"):
+        for name in ("japanese", "constraint"):
+            path = DATA_DIR / f"{name}.jsonl"
+            if path.exists():
+                tasks += [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+    if kind == "all":
+        for name in ("gsm8k", "humaneval", "ifeval"):
+            path = DATA_DIR / f"{name}.jsonl"
+            if path.exists():
+                tasks += [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+            else:
+                print(f"[warn] data/{name}.jsonl がない。fetch_data.py を先に実行すること",
+                      file=sys.stderr)
+    if limit:
+        per = {}
+        out = []
+        for t in tasks:
+            per[t["task"]] = per.get(t["task"], 0) + 1
+            if per[t["task"]] <= limit:
+                out.append(t)
+        tasks = out
+    else:
+        per, out = {}, []
+        for t in tasks:
+            cap = TASK_LIMITS.get(t["task"], 10**9)
+            per[t["task"]] = per.get(t["task"], 0) + 1
+            if per[t["task"]] <= cap:
+                out.append(t)
+        tasks = out
+    return tasks
+
+
+# ---- 採点 -----------------------------------------------------------------
+def score(task, text):
+    """(正誤 or None, 詳細) を返す。None は自動採点不能 (手採点対象)。"""
+    kind = task["task"]
+    if not text.strip():
+        return False, "empty"
+    if kind == "gsm8k":
+        nums = re.findall(r"-?\d[\d,]*\.?\d*", text.replace("$", ""))
+        if not nums:
+            return False, "no_number"
+        got = float(nums[-1].replace(",", ""))
+        return abs(got - float(task["answer"])) < 1e-6, f"got={got}"
+    if kind == "humaneval":
+        code = extract_code(text)
+        if not code:
+            return False, "no_code"
+        prog = task.get("prompt_for_scoring", task["prompt"]) + code + "\n" + task["test"] + \
+            f"\ncheck({task['entry_point']})\n"
+        try:
+            r = subprocess.run([sys.executable, "-c", prog],
+                               capture_output=True, text=True, timeout=30)
+            return r.returncode == 0, (r.stderr.strip().splitlines() or [""])[-1][:200]
+        except subprocess.TimeoutExpired:
+            return False, "timeout"
+    checker = task.get("checker")
+    if checker:
+        return run_checker(checker, text)
+    return None, "manual"
+
+
+def extract_code(text):
+    m = re.search(r"```(?:python)?\n(.*?)```", text, re.S)
+    if m:
+        return m.group(1)
+    # コードブロックがない場合は def 以降を拾う
+    i = text.find("def ")
+    return text[i:] if i >= 0 else ""
+
+
+def run_checker(checker, text):
+    """内蔵タスク用の機械判定。checker は {"type": ..., ...}"""
+    t = checker["type"]
+    body = text.strip()
+    if t == "contains_all":
+        missing = [w for w in checker["words"] if w not in body]
+        return not missing, f"missing={missing}"
+    if t == "char_count":
+        n = len(re.sub(r"\s", "", body))
+        return abs(n - checker["target"]) <= checker.get("tol", 0), f"chars={n}"
+    if t == "bullet_count":
+        n = len(re.findall(r"^\s*[-・*]\s", body, re.M))
+        return n == checker["count"], f"bullets={n}"
+    if t == "max_chars":
+        n = len(re.sub(r"\s", "", body))
+        return n <= checker["limit"], f"chars={n}"
+    if t == "regex":
+        return bool(re.search(checker["pattern"], body, re.S)), ""
+    if t == "line_heads":
+        heads = "".join(l.strip()[0] for l in body.splitlines() if l.strip())
+        return heads.startswith(checker["heads"]), f"heads={heads[:20]}"
+    if t == "exact":
+        return body == checker["value"], ""
+    return None, f"unknown_checker={t}"
+
+
+# ---- モデルアダプタ ---------------------------------------------------------
+class MockAdapter:
+    """ハーネス自体の動作確認用。モデルなしで全経路を通す。"""
+    def generate(self, prompt, cfg, seed):
+        time.sleep(0.01)
+        return {"text": "モック回答です。答えは 42 です。", "tokens": 12}
+
+
+class FlungTorchAdapter:
+    """公式 bf16 (transformers + trust_remote_code)。Mac では MPS。"""
+    def __init__(self, repo):
+        import torch
+        from transformers import AutoModel, AutoTokenizer
+        self.tok = AutoTokenizer.from_pretrained(repo, trust_remote_code=True)
+        self.model = AutoModel.from_pretrained(
+            repo, trust_remote_code=True, dtype=torch.bfloat16)
+        dev = "mps" if torch.backends.mps.is_available() else "cpu"
+        self.model = self.model.to(dev).eval()
+
+    def generate(self, prompt, cfg, seed):
+        msgs = [{"role": "user", "content": prompt}]
+        out = self.model.generate_chat(
+            msgs, self.tok, steps=cfg["steps"], stable_stop=cfg["stable_stop"],
+            max_new_tokens=MAX_NEW_TOKENS, seed=seed)
+        text = out["text"] if isinstance(out, dict) else str(out)
+        return {"text": text, "tokens": len(self.tok.encode(text))}
+
+
+class FlungMlxAdapter:
+    """Xylolabs MLX ビルド同梱の flung_mlx.py をサブプロセスで呼ぶ。
+
+    CLI の詳細は監査時に --help で確認し、必要ならここを直す。
+    ロード時間を生成時間に含めないため、smoke で単発呼び出しの
+    オーバーヘッドを測って記録する (本番前に要確認事項)。
+    """
+    def __init__(self, repo):
+        self.dir = MODELS_DIR / repo.split("/")[-1]
+        self.script = self.dir / "flung_mlx.py"
+        if not self.script.exists():
+            raise FileNotFoundError(
+                f"{self.script} がない。setup.sh でダウンロードし、監査してから実行すること")
+
+    def generate(self, prompt, cfg, seed):
+        cmd = [sys.executable, str(self.script), "--model", str(self.dir),
+               "--prompt", prompt, "--steps", str(cfg["steps"]),
+               "--stable-stop", str(cfg["stable_stop"]),
+               "--max-new-tokens", str(MAX_NEW_TOKENS), "--seed", str(seed)]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.strip()[-500:])
+        return {"text": r.stdout.strip(), "tokens": None}
+
+
+class OptiqAdapter:
+    """DiffusionGemma (mlx-optiq 同梱デコーダ)。"""
+    def __init__(self, repo):
+        from optiq.vlm.diffusion_gemma import load, generate
+        self.model, self.tok = load(repo)
+        self._generate = generate
+        self._params = set(inspect.signature(generate).parameters)
+
+    def generate(self, prompt, cfg, seed):
+        text_prompt = self.tok.apply_chat_template(
+            [{"role": "user", "content": prompt}],
+            tokenize=False, add_generation_prompt=True)
+        kw = {}
+        # 実装ごとに引数名が揺れるので、受け付けるものだけ渡す。
+        for key, val in [("sampler", cfg["sampler"]),
+                         ("max_steps", cfg["max_steps"]),
+                         ("max_denoising_steps", cfg["max_steps"]),
+                         ("max_tokens", MAX_NEW_TOKENS),
+                         ("max_new_tokens", MAX_NEW_TOKENS),
+                         ("seed", seed)]:
+            if key in self._params:
+                kw[key] = val
+        out = self._generate(self.model, self.tok, text_prompt, **kw)
+        text = out if isinstance(out, str) else getattr(out, "text", str(out))
+        return {"text": text.strip(),
+                "tokens": len(self.tok.encode(text)) if hasattr(self.tok, "encode") else None}
+
+
+ADAPTERS = {"flung_torch": FlungTorchAdapter, "flung_mlx": FlungMlxAdapter,
+            "optiq": OptiqAdapter}
+
+
+# ---- 実行 -----------------------------------------------------------------
+def env_info():
+    info = {"platform": platform.platform(), "machine": platform.machine(),
+            "python": sys.version.split()[0], "hostname": platform.node()}
+    for cmd, key in [(["sysctl", "-n", "machdep.cpu.brand_string"], "cpu"),
+                     (["sysctl", "-n", "hw.memsize"], "mem_bytes")]:
+        try:
+            info[key] = subprocess.run(cmd, capture_output=True, text=True,
+                                       timeout=5).stdout.strip()
+        except Exception:
+            pass
+    return info
+
+
+def run_profile(profile_name, mock=False, variants=None):
+    prof = PROFILES[profile_name]
+    tasks = load_tasks(prof["tasks"], prof["limit"])
+    if not tasks:
+        sys.exit("タスクが空。data/ を確認すること")
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    outdir = RESULTS_DIR / f"{platform.node()}-{profile_name}-{stamp}"
+    outdir.mkdir(parents=True, exist_ok=True)
+    (outdir / "env.json").write_text(json.dumps(
+        {"profile": profile_name, "mock": mock, **env_info()},
+        ensure_ascii=False, indent=2))
+    log_path = outdir / "results.jsonl"
+    print(f"profile={profile_name} tasks={len(tasks)} -> {log_path}")
+
+    for vname in (variants or prof["variants"]):
+        var = VARIANTS[vname]
+        sweeps = SWEEPS[var["family"]]
+        if prof["sweep"]:
+            sweeps = sweeps[:prof["sweep"]]
+        try:
+            adapter = MockAdapter() if mock else ADAPTERS[var["adapter"]](var["repo"])
+        except Exception as e:  # ロード失敗も結果として残す
+            with log_path.open("a") as f:
+                f.write(json.dumps({"variant": vname, "error": f"load: {e}"},
+                                   ensure_ascii=False) + "\n")
+            print(f"[error] {vname} load failed: {e}", file=sys.stderr)
+            continue
+        # ウォームアップ (計測に入れない)
+        try:
+            adapter.generate("Say OK.", sweeps[0], seed=0)
+        except Exception as e:
+            print(f"[warn] {vname} warmup failed: {e}", file=sys.stderr)
+        for cfg in sweeps:
+            for seed in prof["seeds"]:
+                for task in tasks:
+                    rec = {"variant": vname, "repo": var["repo"],
+                           "regime": var["regime"], "cfg": cfg, "seed": seed,
+                           "task": task["task"], "task_id": task["id"],
+                           "prompt_sha": hashlib.sha256(
+                               task["prompt"].encode()).hexdigest()[:12]}
+                    t0 = time.perf_counter()
+                    try:
+                        out = adapter.generate(task["prompt"], cfg, seed)
+                        rec["wall_sec"] = round(time.perf_counter() - t0, 3)
+                        rec["output"] = out["text"]
+                        rec["out_tokens"] = out.get("tokens")
+                        rec["out_chars"] = len(out["text"])
+                        if rec["wall_sec"] > 0:
+                            rec["chars_per_sec"] = round(
+                                rec["out_chars"] / rec["wall_sec"], 2)
+                            if out.get("tokens"):
+                                rec["tok_per_sec"] = round(
+                                    out["tokens"] / rec["wall_sec"], 2)
+                        ok, detail = score(task, out["text"])
+                        rec["correct"], rec["score_detail"] = ok, detail
+                    except Exception as e:
+                        rec["wall_sec"] = round(time.perf_counter() - t0, 3)
+                        rec["error"] = str(e)[:500]
+                        rec["correct"] = False
+                    with log_path.open("a") as f:
+                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            print(f"done {vname} cfg={cfg}")
+    print(f"完了: {log_path}")
+    return outdir
+
+
+def doctor():
+    print(json.dumps(env_info(), ensure_ascii=False, indent=2))
+    for mod in ("mlx", "transformers", "torch", "numpy", "optiq", "datasets"):
+        try:
+            m = __import__(mod)
+            print(f"{mod}: {getattr(m, '__version__', 'ok')}")
+        except Exception as e:
+            print(f"{mod}: NOT INSTALLED ({e})")
+    for vname, var in VARIANTS.items():
+        d = MODELS_DIR / var["repo"].split("/")[-1]
+        print(f"{vname}: {var['repo']} local={'yes' if d.exists() else 'no'}")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("doctor")
+    for name in ("smoke", "run"):
+        p = sub.add_parser(name)
+        p.add_argument("--profile", default="smoke" if name == "smoke" else "pilot",
+                       choices=list(PROFILES))
+        p.add_argument("--mock", action="store_true", help="モデルなしで経路確認")
+        p.add_argument("--variants", nargs="*", choices=list(VARIANTS))
+    args = ap.parse_args()
+    if args.cmd == "doctor":
+        doctor()
+    else:
+        run_profile(args.profile, mock=args.mock, variants=args.variants)
