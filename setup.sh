@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version: 0.2.0
+# Version: 0.2.1
 # インストールとモデル取得。モデルコードは実行しない (監査は別途、手で読む)。
 # 使い方: ./setup.sh [--with-bf16]
 #
@@ -31,14 +31,21 @@ make_venv .venv-dg requirements-dg.txt requirements-dg.lock.txt
 HF=.venv-flung/bin/hf
 mkdir -p models
 # 実用条件の2モデル (合計約26GB)
-"$HF" download Xylolabs/flung-8b-MLX-8bit --local-dir models/flung-8b-MLX-8bit
+"$HF" download Xylolabs/flung-8b-MLX-8bit \
+  --revision 9b229c8eaaf75fd056b8b2a7b526f24673c1c76e \
+  --local-dir models/flung-8b-MLX-8bit
 "$HF" download mlx-community/diffusiongemma-26B-A4B-it-OptiQ-4bit \
+  --revision 30f3c7c7746bf41cfd1a290155cc3b777ab588b9 \
   --local-dir models/diffusiongemma-26B-A4B-it-OptiQ-4bit
 
 if [ "${1:-}" = "--with-bf16" ]; then
   # 量子化の部分比較用 (FLUNG bf16 18GB / 4bit 6.2GB / DiffusionGemma bf16 51.6GB)
-  "$HF" download Xylolabs/flung-8b-MLX-4bit --local-dir models/flung-8b-MLX-4bit
-  "$HF" download black-forest-labs/flung-8b --local-dir models/flung-8b
+  "$HF" download Xylolabs/flung-8b-MLX-4bit \
+    --revision 5fc17ddadbb25fa50538fc0fb24b8f5a17a314b9 \
+    --local-dir models/flung-8b-MLX-4bit
+  "$HF" download black-forest-labs/flung-8b \
+    --revision 38e2406e4850e04e78f2032a7ad4c07e57ce81fe \
+    --local-dir models/flung-8b
   "$HF" download google/diffusiongemma-26B-A4B-it \
     --local-dir models/diffusiongemma-26B-A4B-it
 fi
@@ -46,7 +53,7 @@ fi
 # リビジョンとハッシュの記録 (後から同一物か検証できるように)
 .venv-flung/bin/python - <<'PY'
 # -*- coding: utf-8 -*-
-# Version: 0.2.0
+# Version: 0.2.1
 import hashlib, json, pathlib
 out = {}
 for d in sorted(pathlib.Path("models").iterdir()):

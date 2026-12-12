@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.3.0
+# Version: 0.3.1
 """FLUNG 8B vs DiffusionGemma 比較実験ハーネス。
 
 両マシン (M1 Ultra / M5 Max) で同一条件を回すための単一スクリプト。
@@ -242,6 +242,25 @@ class FlungTorchAdapter:
         return {"text": text, "tokens": len(self.tok.encode(text))}
 
 
+_FLUNG_STATS_RE = re.compile(
+    r"\n\[(\d+) tokens \| ([0-9.]+) NFE/blk \| ([0-9.]+)s\]\s*$")
+
+
+def parse_flung_mlx_stdout(stdout):
+    """flung_mlx.py の stdout 末尾の統計行を本文から分離する。
+
+    統計行 "[n tokens | x NFE/blk | y s]" を残すと GSM8K の
+    「最後の数値」抽出が経過秒数を答えとして拾う (2026-12-12 監査で発見)。
+    """
+    m = _FLUNG_STATS_RE.search(stdout)
+    if not m:
+        return {"text": stdout.strip(), "tokens": None}
+    return {"text": stdout[:m.start()].strip(),
+            "tokens": int(m.group(1)),
+            "nfe_per_block": float(m.group(2)),
+            "gen_sec": float(m.group(3))}
+
+
 class FlungMlxAdapter:
     """Xylolabs MLX ビルド同梱の flung_mlx.py をサブプロセスで呼ぶ。
 
@@ -264,35 +283,56 @@ class FlungMlxAdapter:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
         if r.returncode != 0:
             raise RuntimeError(r.stderr.strip()[-500:])
-        return {"text": r.stdout.strip(), "tokens": None}
+        return parse_flung_mlx_stdout(r.stdout)
 
 
 class OptiqAdapter:
-    """DiffusionGemma (mlx-optiq 同梱デコーダ)。"""
+    """DiffusionGemma (mlx-optiq 同梱デコーダ)。
+
+    公開 API の generate() は max_denoising_steps と seed を受け付けない
+    (mlx-optiq 0.3.2 / 0.8.11 とも確認。2026-12-12 監査)。そのまま使うと
+    ステップ上限スイープ 48/24/12 が全て generation_config の 48 になり、
+    シードも効かない。内部の stream_diffusion_generate を直接呼び、
+    mx.random.seed でキャンバス初期化の乱数を固定する。
+    temperature は公開 API の既定 0.0 (greedy) に合わせる。温度スケジュール
+    (t_max 0.8 -> t_min 0.4) は generation_config 側で内部適用される。
+    """
     def __init__(self, repo):
-        from optiq.vlm.diffusion_gemma import load, generate
+        import mlx.core as mx
+        from optiq.vlm.diffusion_gemma import load
+        from optiq.vlm._mlxvlm.generate.diffusion import (
+            stream_diffusion_generate)
+        self._mx = mx
+        self._stream = stream_diffusion_generate
         self.model, self.tok = load(local_model_path(repo))
-        self._generate = generate
-        self._params = set(inspect.signature(generate).parameters)
 
     def generate(self, prompt, cfg, seed):
         text_prompt = self.tok.apply_chat_template(
             [{"role": "user", "content": prompt}],
             tokenize=False, add_generation_prompt=True)
-        kw = {}
-        # 実装ごとに引数名が揺れるので、受け付けるものだけ渡す。
-        for key, val in [("sampler", cfg["sampler"]),
-                         ("max_steps", cfg["max_steps"]),
-                         ("max_denoising_steps", cfg["max_steps"]),
-                         ("max_tokens", MAX_NEW_TOKENS),
-                         ("max_new_tokens", MAX_NEW_TOKENS),
-                         ("seed", seed)]:
-            if key in self._params:
-                kw[key] = val
-        out = self._generate(self.model, self.tok, text_prompt, **kw)
-        text = out if isinstance(out, str) else getattr(out, "text", str(out))
+        ids = self.tok.encode(text_prompt, add_special_tokens=True)
+        input_ids = self._mx.array(ids, dtype=self._mx.int32)[None]
+        # 公開 generate() と同じく、空出力 (キャンバス崩壊) は最大3回まで再試行。
+        # シードは最初に1回だけ固定し、再試行では乱数列を進める。
+        self._mx.random.seed(seed)
+        text, last = "", None
+        for _attempt in range(3):
+            text = ""
+            for r in self._stream(
+                    self.model, self.tok, self.tok, input_ids, None, None,
+                    max_tokens=MAX_NEW_TOKENS, skip_special_token_ids=set(),
+                    temperature=0.0,
+                    max_denoising_steps=cfg["max_steps"],
+                    diffusion_sampler=cfg["sampler"]):
+                last = r
+                if not getattr(r, "is_draft", False):
+                    text += r.text
+            if text.strip():
+                break
         return {"text": text.strip(),
-                "tokens": len(self.tok.encode(text)) if hasattr(self.tok, "encode") else None}
+                "tokens": getattr(last, "generation_tokens", None) or None,
+                "denoising_steps": getattr(
+                    last, "diffusion_denoising_steps", None)}
 
 
 ADAPTERS = {"flung_torch": FlungTorchAdapter, "flung_mlx": FlungMlxAdapter,
@@ -347,6 +387,9 @@ def run_variant(vname, prof, tasks, log_path, mock=False):
                     rec["wall_sec"] = round(time.perf_counter() - t0, 3)
                     rec["output"] = out["text"]
                     rec["out_tokens"] = out.get("tokens")
+                    for k in ("gen_sec", "nfe_per_block", "denoising_steps"):
+                        if out.get(k) is not None:
+                            rec[k] = out[k]
                     rec["out_chars"] = len(out["text"])
                     # 日本語崩壊の観測用: 出力中の日本語文字比率。
                     # 英語化・言語切替が起きるとここが落ちる。
