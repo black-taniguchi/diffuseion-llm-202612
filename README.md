@@ -3,7 +3,7 @@
 flow matching 言語モデル FLUNG 8B（Black Forest Labs）と
 離散拡散モデル DiffusionGemma 26B A4B（Google DeepMind）を、
 同じ Mac・同じ問題集合・同じスクリプトで比較する実験キット。
-M1 Ultra と M5 Max の両方で同一条件で回すことを前提にしている。
+M4 Max と M1 Ultra の両方で同一条件で回すことを前提にしている。
 
 検証する主仮説（事前登録）:
 ステップを半分に削ったときの品質低下が、FLUNG の方が小さいか。
@@ -12,8 +12,7 @@ M1 Ultra と M5 Max の両方で同一条件で回すことを前提にしてい
 ## 段取り
 
 ```bash
-./setup.sh              # venv x2 + 依存 + 実用条件の2モデル取得 (約26GB)
-./setup.sh --with-bf16  # 量子化の部分比較もやる場合 (追加で約76GB)
+./setup.sh --with-bf16  # 基本条件 (bf16同士) + 量子化の部分比較用モデル取得
 ```
 
 setup はコードを実行しない。ダウンロード後、`models/` 以下の `.py`
@@ -53,8 +52,8 @@ python3 verify_install.py --models --all-variants --i-audited
 
 ## 条件の内訳
 
-- 実用条件: FLUNG MLX 8bit（9.61GB）/ DiffusionGemma OptiQ-4bit（16.7GB）
-- 量子化の部分比較: FLUNG bf16・8bit・4bit / DiffusionGemma bf16・OptiQ-4bit
+- 基本条件: FLUNG bf16 / DiffusionGemma bf16（量子化で精度を落とした版を基本にしない）
+- 量子化の部分比較: FLUNG 8bit・4bit / DiffusionGemma OptiQ-4bit（bf16との差を見る）
 - スイープ: FLUNG は steps 16/32/64 × early stop 有無、
   DiffusionGemma は sampler 2種 × ステップ上限 12/24/48
 - タスク: GSM8K 200 / HumanEval 164 / IFEval 200 / 日本語指示 50 /

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.3.2
+# Version: 0.3.3
 """FLUNG 8B vs DiffusionGemma 比較実験ハーネス。
 
 両マシン (M1 Ultra / M5 Max) で同一条件を回すための単一スクリプト。
@@ -71,13 +71,13 @@ SWEEPS = {
 
 PROFILES = {
     # 初期テスト: 既定設定のみ、内蔵タスク数問。動くかどうかの確認用。
-    "smoke": {"variants": ["flung-8bit", "dg-optiq4"], "sweep": 1,
+    "smoke": {"variants": ["flung-bf16", "dg-bf16"], "sweep": 1,
               "tasks": "builtin", "limit": 4, "seeds": [1]},
     # パイロット: 既定設定のみ各タスク 20 問。数字で結論を言わない。
-    "pilot": {"variants": ["flung-8bit", "dg-optiq4"], "sweep": 1,
+    "pilot": {"variants": ["flung-bf16", "dg-bf16"], "sweep": 1,
               "tasks": "all", "limit": 20, "seeds": [1]},
-    # 本番: スイープ全点、シード 3 回。
-    "full": {"variants": ["flung-8bit", "dg-optiq4"], "sweep": None,
+    # 本番: bf16 同士が基本。スイープ全点、シード 3 回。
+    "full": {"variants": ["flung-bf16", "dg-bf16"], "sweep": None,
              "tasks": "all", "limit": None, "seeds": [1, 2, 3]},
     # 量子化の部分比較: bf16 vs 8/4bit、既定設定・サブセットのみ。
     "quant": {"variants": ["flung-bf16", "flung-8bit", "flung-4bit",
