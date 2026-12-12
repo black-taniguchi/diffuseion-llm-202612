@@ -53,8 +53,7 @@ def main():
         "prompt": r["prompt"],
         "instruction_id_list": r["instruction_id_list"],
         "kwargs": r["kwargs"],
-        # 公式チェッカ未組み込みのため自動採点は None (手採点/後段処理)。
-        # 公式実装を入れる場合はここに checker を変換する。
+        # 採点は bench.py が ifeval_check.py で行う (instruction_id_list/kwargs)。
     } for r in ifeval[:200]])
 
 

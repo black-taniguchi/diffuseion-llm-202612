@@ -12,7 +12,7 @@ M1 Ultra と M5 Max の両方で同一条件で回すことを前提にしてい
 ## 段取り
 
 ```bash
-./setup.sh              # venv + 依存 + 実用条件の2モデル取得 (約26GB)
+./setup.sh              # venv x2 + 依存 + 実用条件の2モデル取得 (約26GB)
 ./setup.sh --with-bf16  # 量子化の部分比較もやる場合 (追加で約76GB)
 ```
 
@@ -20,8 +20,24 @@ setup はコードを実行しない。ダウンロード後、`models/` 以下�
 （FLUNG 側は `flung_mlx.py`、DiffusionGemma 側は mlx-optiq のデコーダ）を
 読んで監査してから実行すること。ハッシュは `models/code-hashes.json` に残る。
 
-依存バージョンは初回 setup で `requirements.lock.txt` に固定される。
-2台目には lock ファイルを渡して同一環境にする。
+FLUNG 側は transformers==4.57.6、DiffusionGemma 側 (mlx-optiq/mlx-lm) は
+transformers 5.x を要求し、1つの venv では解決できない。そのため venv を
+`.venv-flung` / `.venv-dg` に分け、`bench.py` が variant ごとに専用 venv の
+python で worker を起動する。依存バージョンは初回 setup で
+`requirements-flung.lock.txt` / `requirements-dg.lock.txt` に固定される。
+2台目には lock ファイル2つを渡して同一環境にする。
+
+インストール確認:
+
+```bash
+python3 verify_install.py --quick            # venv・依存・データ・採点系
+python3 verify_install.py --mock             # モデルなしで生成経路
+python3 verify_install.py --models --i-audited          # 実モデルで短い生成
+python3 verify_install.py --models --all-variants --i-audited
+```
+
+`--models` はモデル同梱コードを実行するので、監査後に `--i-audited` を付ける。
+結果は `results/install-check-*.json` に残る。
 
 ```bash
 ./run_all.sh smoke   # 初期テスト: 既定設定・内蔵タスク数問
@@ -41,7 +57,8 @@ setup はコードを実行しない。ダウンロード後、`models/` 以下�
 - 量子化の部分比較: FLUNG bf16・8bit・4bit / DiffusionGemma bf16・OptiQ-4bit
 - スイープ: FLUNG は steps 16/32/64 × early stop 有無、
   DiffusionGemma は sampler 2種 × ステップ上限 12/24/48
-- タスク: GSM8K 200 / HumanEval 164 / IFEval 200 / 日本語指示 50 / 制約付き生成 50
+- タスク: GSM8K 200 / HumanEval 164 / IFEval 200 / 日本語指示 50 /
+  制約付き生成 50 / 日英対訳ペア 50組 (100問、主判定には入れない)
   （問題集合は `fetch_data.py` が固定シードで一度だけ抽出する。再抽出しない）
 
 ## 注意
@@ -53,8 +70,11 @@ setup はコードを実行しない。ダウンロード後、`models/` 以下�
   5タイプ×10、制約は指定語20・文字数15・行頭15）。
 - 出力中の日本語文字比率 `jp_ratio` を各生成行に記録する。ステップを
   削ったときに日本語が英語より先に崩れるかを見る観測指標。
-- IFEval の公式チェッカは未組み込み（自動採点は None になる）。
-  公式実装を入れるか、手採点に回すかは本番前に決める。
+- IFEval は `ifeval_check.py`（標準ライブラリのみの再実装、公式
+  instruction_id 25種対応）で自動採点する。公式 strict との完全一致は
+  保証しない（response_language は文字種+ストップワード判定で近似）。
+  両モデルに同一チェッカを当てる対応比較なので絶対値のずれは相殺される。
+  対応外の指示は False でなく None（採点不能）として表に出る。
 - FLUNG MLX アダプタは単発サブプロセス呼び出しのため、ロード時間が
   生成時間に混ざる可能性がある。smoke で実測し、本番前に常駐化を検討すること。
 - HumanEval の採点は生成コードをサブプロセスで実行する。

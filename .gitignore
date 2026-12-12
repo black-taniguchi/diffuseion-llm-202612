@@ -1,4 +1,6 @@
 .venv/
+.venv-flung/
+.venv-dg/
 models/
 results/
 __pycache__/

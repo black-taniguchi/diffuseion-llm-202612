@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.1.0
+# Version: 0.3.0
 """FLUNG 8B vs DiffusionGemma 比較実験ハーネス。
 
 両マシン (M1 Ultra / M5 Max) で同一条件を回すための単一スクリプト。
@@ -89,6 +89,22 @@ TASK_LIMITS = {"gsm8k": 200, "humaneval": 164, "ifeval": 200,
                "japanese": 50, "constraint": 50, "bilingual": 100}
 MAX_NEW_TOKENS = 512
 
+# FLUNG 側は transformers==4.57.6、DiffusionGemma 側 (mlx-optiq/mlx-lm) は
+# transformers 5.x を要求し、1つの venv では解決できない。family ごとに
+# venv を分け、variant の実行はその venv の python で worker として回す。
+FAMILY_PYTHON = {
+    "flung": Path(os.environ.get(
+        "FLUNG_PYTHON", ROOT / ".venv-flung" / "bin" / "python")),
+    "diffusiongemma": Path(os.environ.get(
+        "DG_PYTHON", ROOT / ".venv-dg" / "bin" / "python")),
+}
+
+
+def local_model_path(repo):
+    """setup.sh が落としたローカルコピーがあればそちらを使う (オフライン可)。"""
+    d = MODELS_DIR / repo.split("/")[-1]
+    return str(d) if d.exists() else repo
+
 
 # ---- タスク ---------------------------------------------------------------
 def load_tasks(kind, limit):
@@ -149,6 +165,9 @@ def score(task, text):
             return r.returncode == 0, (r.stderr.strip().splitlines() or [""])[-1][:200]
         except subprocess.TimeoutExpired:
             return False, "timeout"
+    if kind == "ifeval":
+        from ifeval_check import score_ifeval
+        return score_ifeval(task, text)
     checker = task.get("checker")
     if checker:
         return run_checker(checker, text)
@@ -206,9 +225,11 @@ class FlungTorchAdapter:
     def __init__(self, repo):
         import torch
         from transformers import AutoModel, AutoTokenizer
-        self.tok = AutoTokenizer.from_pretrained(repo, trust_remote_code=True)
+        self.tok = AutoTokenizer.from_pretrained(
+            local_model_path(repo), trust_remote_code=True)
         self.model = AutoModel.from_pretrained(
-            repo, trust_remote_code=True, dtype=torch.bfloat16)
+            local_model_path(repo), trust_remote_code=True,
+            dtype=torch.bfloat16)
         dev = "mps" if torch.backends.mps.is_available() else "cpu"
         self.model = self.model.to(dev).eval()
 
@@ -250,7 +271,7 @@ class OptiqAdapter:
     """DiffusionGemma (mlx-optiq 同梱デコーダ)。"""
     def __init__(self, repo):
         from optiq.vlm.diffusion_gemma import load, generate
-        self.model, self.tok = load(repo)
+        self.model, self.tok = load(local_model_path(repo))
         self._generate = generate
         self._params = set(inspect.signature(generate).parameters)
 
@@ -292,6 +313,62 @@ def env_info():
     return info
 
 
+def run_variant(vname, prof, tasks, log_path, mock=False):
+    """1 variant 分をこのプロセスで実行し、結果を log_path に追記する。"""
+    var = VARIANTS[vname]
+    sweeps = SWEEPS[var["family"]]
+    if prof["sweep"]:
+        sweeps = sweeps[:prof["sweep"]]
+    try:
+        adapter = MockAdapter() if mock else ADAPTERS[var["adapter"]](var["repo"])
+    except Exception as e:  # ロード失敗も結果として残す
+        with log_path.open("a") as f:
+            f.write(json.dumps({"variant": vname, "error": f"load: {e}"},
+                               ensure_ascii=False) + "\n")
+        print(f"[error] {vname} load failed: {e}", file=sys.stderr)
+        return
+    # ウォームアップ (計測に入れない)
+    try:
+        adapter.generate("Say OK.", sweeps[0], seed=0)
+    except Exception as e:
+        print(f"[warn] {vname} warmup failed: {e}", file=sys.stderr)
+    for cfg in sweeps:
+        for seed in prof["seeds"]:
+            for task in tasks:
+                rec = {"variant": vname, "repo": var["repo"],
+                       "regime": var["regime"], "cfg": cfg, "seed": seed,
+                       "task": task["task"], "task_id": task["id"],
+                       "lang": task.get("lang"), "pair_id": task.get("pair_id"),
+                       "prompt_sha": hashlib.sha256(
+                           task["prompt"].encode()).hexdigest()[:12]}
+                t0 = time.perf_counter()
+                try:
+                    out = adapter.generate(task["prompt"], cfg, seed)
+                    rec["wall_sec"] = round(time.perf_counter() - t0, 3)
+                    rec["output"] = out["text"]
+                    rec["out_tokens"] = out.get("tokens")
+                    rec["out_chars"] = len(out["text"])
+                    # 日本語崩壊の観測用: 出力中の日本語文字比率。
+                    # 英語化・言語切替が起きるとここが落ちる。
+                    jp = len(re.findall(r"[ぁ-んァ-ヶ一-龠]", out["text"]))
+                    rec["jp_ratio"] = round(jp / max(1, rec["out_chars"]), 3)
+                    if rec["wall_sec"] > 0:
+                        rec["chars_per_sec"] = round(
+                            rec["out_chars"] / rec["wall_sec"], 2)
+                        if out.get("tokens"):
+                            rec["tok_per_sec"] = round(
+                                out["tokens"] / rec["wall_sec"], 2)
+                    ok, detail = score(task, out["text"])
+                    rec["correct"], rec["score_detail"] = ok, detail
+                except Exception as e:
+                    rec["wall_sec"] = round(time.perf_counter() - t0, 3)
+                    rec["error"] = str(e)[:500]
+                    rec["correct"] = False
+                with log_path.open("a") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        print(f"done {vname} cfg={cfg}", flush=True)
+
+
 def run_profile(profile_name, mock=False, variants=None):
     prof = PROFILES[profile_name]
     tasks = load_tasks(prof["tasks"], prof["limit"])
@@ -301,64 +378,31 @@ def run_profile(profile_name, mock=False, variants=None):
     outdir = RESULTS_DIR / f"{platform.node()}-{profile_name}-{stamp}"
     outdir.mkdir(parents=True, exist_ok=True)
     (outdir / "env.json").write_text(json.dumps(
-        {"profile": profile_name, "mock": mock, **env_info()},
+        {"profile": profile_name, "mock": mock, **env_info(),
+         "family_python": {k: str(v) for k, v in FAMILY_PYTHON.items()}},
         ensure_ascii=False, indent=2))
     log_path = outdir / "results.jsonl"
     print(f"profile={profile_name} tasks={len(tasks)} -> {log_path}")
-
     for vname in (variants or prof["variants"]):
-        var = VARIANTS[vname]
-        sweeps = SWEEPS[var["family"]]
-        if prof["sweep"]:
-            sweeps = sweeps[:prof["sweep"]]
-        try:
-            adapter = MockAdapter() if mock else ADAPTERS[var["adapter"]](var["repo"])
-        except Exception as e:  # ロード失敗も結果として残す
-            with log_path.open("a") as f:
-                f.write(json.dumps({"variant": vname, "error": f"load: {e}"},
-                                   ensure_ascii=False) + "\n")
-            print(f"[error] {vname} load failed: {e}", file=sys.stderr)
+        if mock:
+            run_variant(vname, prof, tasks, log_path, mock=True)
             continue
-        # ウォームアップ (計測に入れない)
-        try:
-            adapter.generate("Say OK.", sweeps[0], seed=0)
-        except Exception as e:
-            print(f"[warn] {vname} warmup failed: {e}", file=sys.stderr)
-        for cfg in sweeps:
-            for seed in prof["seeds"]:
-                for task in tasks:
-                    rec = {"variant": vname, "repo": var["repo"],
-                           "regime": var["regime"], "cfg": cfg, "seed": seed,
-                           "task": task["task"], "task_id": task["id"],
-                           "lang": task.get("lang"), "pair_id": task.get("pair_id"),
-                           "prompt_sha": hashlib.sha256(
-                               task["prompt"].encode()).hexdigest()[:12]}
-                    t0 = time.perf_counter()
-                    try:
-                        out = adapter.generate(task["prompt"], cfg, seed)
-                        rec["wall_sec"] = round(time.perf_counter() - t0, 3)
-                        rec["output"] = out["text"]
-                        rec["out_tokens"] = out.get("tokens")
-                        rec["out_chars"] = len(out["text"])
-                        # 日本語崩壊の観測用: 出力中の日本語文字比率。
-                        # 英語化・言語切替が起きるとここが落ちる。
-                        jp = len(re.findall(r"[ぁ-んァ-ヶ一-龠]", out["text"]))
-                        rec["jp_ratio"] = round(jp / max(1, rec["out_chars"]), 3)
-                        if rec["wall_sec"] > 0:
-                            rec["chars_per_sec"] = round(
-                                rec["out_chars"] / rec["wall_sec"], 2)
-                            if out.get("tokens"):
-                                rec["tok_per_sec"] = round(
-                                    out["tokens"] / rec["wall_sec"], 2)
-                        ok, detail = score(task, out["text"])
-                        rec["correct"], rec["score_detail"] = ok, detail
-                    except Exception as e:
-                        rec["wall_sec"] = round(time.perf_counter() - t0, 3)
-                        rec["error"] = str(e)[:500]
-                        rec["correct"] = False
-                    with log_path.open("a") as f:
-                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            print(f"done {vname} cfg={cfg}")
+        py = FAMILY_PYTHON[VARIANTS[vname]["family"]]
+        if not py.exists():
+            msg = f"{py} がない。./setup.sh で venv を作ること"
+            with log_path.open("a") as f:
+                f.write(json.dumps({"variant": vname, "error": msg},
+                                   ensure_ascii=False) + "\n")
+            print(f"[error] {vname}: {msg}", file=sys.stderr)
+            continue
+        # family 専用 venv の python で worker として実行する。
+        r = subprocess.run(
+            [str(py), str(ROOT / "bench.py"), "worker",
+             "--profile", profile_name, "--variant", vname,
+             "--log", str(log_path)])
+        if r.returncode != 0:
+            print(f"[error] {vname} worker exited {r.returncode}",
+                  file=sys.stderr)
     print(f"完了: {log_path}")
     return outdir
 
@@ -371,6 +415,8 @@ def doctor():
             print(f"{mod}: {getattr(m, '__version__', 'ok')}")
         except Exception as e:
             print(f"{mod}: NOT INSTALLED ({e})")
+    for fam, py in FAMILY_PYTHON.items():
+        print(f"venv[{fam}]: {py} exists={'yes' if py.exists() else 'no'}")
     for vname, var in VARIANTS.items():
         d = MODELS_DIR / var["repo"].split("/")[-1]
         print(f"{vname}: {var['repo']} local={'yes' if d.exists() else 'no'}")
@@ -380,6 +426,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor")
+    w = sub.add_parser("worker", help="family 専用 venv 内で1 variant を実行")
+    w.add_argument("--profile", required=True, choices=list(PROFILES))
+    w.add_argument("--variant", required=True, choices=list(VARIANTS))
+    w.add_argument("--log", required=True)
     for name in ("smoke", "run"):
         p = sub.add_parser(name)
         p.add_argument("--profile", default="smoke" if name == "smoke" else "pilot",
@@ -389,5 +439,10 @@ if __name__ == "__main__":
     args = ap.parse_args()
     if args.cmd == "doctor":
         doctor()
+    elif args.cmd == "worker":
+        prof = PROFILES[args.profile]
+        run_variant(args.variant, prof,
+                    load_tasks(prof["tasks"], prof["limit"]),
+                    Path(args.log))
     else:
         run_profile(args.profile, mock=args.mock, variants=args.variants)

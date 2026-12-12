@@ -1,10 +1,6 @@
-# FLUNG vs DiffusionGemma 比較実験
-# 両マシンで同一条件にするため、setup.sh がインストール後に
-# requirements.lock.txt (pip freeze) を書き出す。2台目では lock を使う。
-mlx>=0.30
-mlx-optiq>=0.3.2
-transformers==4.57.6
-torch
-numpy
-huggingface_hub
-datasets
+# このファイルは直接使わない。
+# FLUNG 側は transformers==4.57.6、DiffusionGemma 側 (mlx-optiq/mlx-lm) は
+# transformers 5.x を要求し、1つの venv では解決できないため分離した。
+#   FLUNG:          requirements-flung.txt  -> .venv-flung
+#   DiffusionGemma: requirements-dg.txt     -> .venv-dg
+# インストールは ./setup.sh が両方を作る。

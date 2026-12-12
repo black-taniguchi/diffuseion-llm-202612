@@ -1,40 +1,52 @@
 #!/bin/bash
-# Version: 0.1.0
-# インストールとモデル取得。コードは実行しない (監査は別途、手で読む)。
+# Version: 0.2.0
+# インストールとモデル取得。モデルコードは実行しない (監査は別途、手で読む)。
 # 使い方: ./setup.sh [--with-bf16]
+#
+# FLUNG 側は transformers==4.57.6、DiffusionGemma 側 (mlx-optiq/mlx-lm) は
+# transformers 5.x を要求し、1つの venv では解決できないため venv を分ける。
+#   .venv-flung  (requirements-flung.txt)
+#   .venv-dg     (requirements-dg.txt)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-python3 -m venv .venv
-# shellcheck disable=SC1091
-source .venv/bin/activate
-pip install -U pip
-if [ -f requirements.lock.txt ]; then
-  pip install -r requirements.lock.txt
-else
-  pip install -r requirements.txt
-  pip freeze > requirements.lock.txt
-  echo "requirements.lock.txt を書き出した。2台目にはこれを渡すこと"
-fi
+make_venv() {
+  local venv="$1" req="$2" lock="$3"
+  if [ ! -x "$venv/bin/python" ]; then
+    python3 -m venv "$venv"
+  fi
+  "$venv/bin/pip" install -U pip
+  if [ -f "$lock" ]; then
+    "$venv/bin/pip" install -r "$lock"
+  else
+    "$venv/bin/pip" install -r "$req"
+    "$venv/bin/pip" freeze > "$lock"
+    echo "$lock を書き出した。2台目にはこれを渡すこと"
+  fi
+}
 
+make_venv .venv-flung requirements-flung.txt requirements-flung.lock.txt
+make_venv .venv-dg requirements-dg.txt requirements-dg.lock.txt
+
+HF=.venv-flung/bin/hf
 mkdir -p models
 # 実用条件の2モデル (合計約26GB)
-hf download Xylolabs/flung-8b-MLX-8bit --local-dir models/flung-8b-MLX-8bit
-hf download mlx-community/diffusiongemma-26B-A4B-it-OptiQ-4bit \
+"$HF" download Xylolabs/flung-8b-MLX-8bit --local-dir models/flung-8b-MLX-8bit
+"$HF" download mlx-community/diffusiongemma-26B-A4B-it-OptiQ-4bit \
   --local-dir models/diffusiongemma-26B-A4B-it-OptiQ-4bit
 
 if [ "${1:-}" = "--with-bf16" ]; then
   # 量子化の部分比較用 (FLUNG bf16 18GB / 4bit 6.2GB / DiffusionGemma bf16 51.6GB)
-  hf download Xylolabs/flung-8b-MLX-4bit --local-dir models/flung-8b-MLX-4bit
-  hf download black-forest-labs/flung-8b --local-dir models/flung-8b
-  hf download google/diffusiongemma-26B-A4B-it \
+  "$HF" download Xylolabs/flung-8b-MLX-4bit --local-dir models/flung-8b-MLX-4bit
+  "$HF" download black-forest-labs/flung-8b --local-dir models/flung-8b
+  "$HF" download google/diffusiongemma-26B-A4B-it \
     --local-dir models/diffusiongemma-26B-A4B-it
 fi
 
 # リビジョンとハッシュの記録 (後から同一物か検証できるように)
-python3 - <<'PY'
+.venv-flung/bin/python - <<'PY'
 # -*- coding: utf-8 -*-
-# Version: 0.1.0
+# Version: 0.2.0
 import hashlib, json, pathlib
 out = {}
 for d in sorted(pathlib.Path("models").iterdir()):
@@ -49,7 +61,9 @@ pathlib.Path("models/code-hashes.json").write_text(
 print("models/code-hashes.json にコード類のハッシュを記録した")
 PY
 
-python3 fetch_data.py
-python3 bench.py doctor
+.venv-flung/bin/python fetch_data.py
+python3 verify_install.py --quick
 echo
-echo "次: models/ 以下の .py を読んで監査してから ./run_all.sh smoke"
+echo "次: models/ 以下の .py を読んで監査してから"
+echo "    python3 verify_install.py --models --i-audited"
+echo "    ./run_all.sh smoke"

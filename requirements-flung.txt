@@ -1,0 +1,10 @@
+# FLUNG 側 venv (.venv-flung) 用。
+# 公式 bf16 は transformers 4.57.6 で検証済みのため固定する。
+# DiffusionGemma 側 (mlx-optiq / mlx-lm) は transformers 5.x を要求するので
+# 同じ venv には入れられない。requirements-dg.txt と分離している。
+mlx>=0.30
+transformers==4.57.6
+torch
+numpy
+huggingface_hub
+datasets

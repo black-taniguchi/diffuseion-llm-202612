@@ -1,0 +1,8 @@
+# DiffusionGemma 側 venv (.venv-dg) 用。
+# mlx-optiq >= 0.3.2 が DiffusionGemma デコーダ同梱の最低条件。
+# 依存する mlx-lm は transformers 5.x を要求するため、FLUNG 側
+# (transformers==4.57.6) とは venv を分ける。
+mlx-optiq>=0.3.2
+numpy
+huggingface_hub
+datasets
