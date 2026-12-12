@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.3.1
+# Version: 0.3.2
 """FLUNG 8B vs DiffusionGemma 比較実験ハーネス。
 
 両マシン (M1 Ultra / M5 Max) で同一条件を回すための単一スクリプト。
@@ -286,6 +286,19 @@ class FlungMlxAdapter:
         return parse_flung_mlx_stdout(r.stdout)
 
 
+def strip_gemma_channels(text):
+    """Gemma の channel マーカーと思考ブロックを本文から除く。
+
+    実機確認 (2026-12-12) で出力が "<|channel>thought\n<channel|>OK" の
+    形で返った。思考本文が入ると採点 (数値抽出・制約判定) を汚すため、
+    thought ブロックごと落とし、残った特殊トークン表記も除く。
+    """
+    text = re.sub(r"<\|channel>thought.*?<channel\|>", "", text, flags=re.S)
+    text = re.sub(r"<\|[^>]*>", "", text)
+    text = re.sub(r"<channel\|>", "", text)
+    return text.strip()
+
+
 class OptiqAdapter:
     """DiffusionGemma (mlx-optiq 同梱デコーダ)。
 
@@ -329,7 +342,7 @@ class OptiqAdapter:
                     text += r.text
             if text.strip():
                 break
-        return {"text": text.strip(),
+        return {"text": strip_gemma_channels(text),
                 "tokens": getattr(last, "generation_tokens", None) or None,
                 "denoising_steps": getattr(
                     last, "diffusion_denoising_steps", None)}
