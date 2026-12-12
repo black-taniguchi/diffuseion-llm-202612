@@ -48,11 +48,15 @@ def summarize(rows):
             by_task[t] = round(100 * sum(r["correct"] for r in trs) / len(trs), 1)
         speeds = [r["chars_per_sec"] for r in rs if r.get("chars_per_sec")]
         toks = [r["tok_per_sec"] for r in rs if r.get("tok_per_sec")]
+        # 主判定 (H1) は英語タスクのみ。日本語系は FLUNG が公式に
+        # 未評価・英語中心のため、実用参考値として分けて出す。
+        primary = [v for k, v in by_task.items()
+                   if k in ("gsm8k", "humaneval", "ifeval")]
         out.append({
             "host": host, "variant": variant, "cfg": cfg, "n": len(rs),
             "errors": sum(1 for r in rs if r.get("error")),
             "by_task": by_task,
-            "mean_score": round(statistics.mean(by_task.values()), 1) if by_task else None,
+            "mean_score": round(statistics.mean(primary), 1) if primary else None,
             "chars_per_sec_median": round(statistics.median(speeds), 1) if speeds else None,
             "tok_per_sec_median": round(statistics.median(toks), 1) if toks else None,
         })
