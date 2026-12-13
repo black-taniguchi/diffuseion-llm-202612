@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.2.0
+# Version: 0.3.0
 """results/*/results.jsonl を集計し、note 用詳細原稿と X 投稿原稿を作る。
 
 投稿はしない。原稿を results/report-*/ に書き出すだけ。
@@ -58,8 +58,26 @@ def summarize(rows):
             lrs = [r for r in scored if r.get("lang") == lang]
             if lrs:
                 by_lang[lang] = round(100 * sum(r["correct"] for r in lrs) / len(lrs), 1)
-        speeds = [r["chars_per_sec"] for r in rs if r.get("chars_per_sec")]
-        toks = [r["tok_per_sec"] for r in rs if r.get("tok_per_sec")]
+        # 速度の外れ値除外 (品質には触らない): tok_per_sec は wall_sec
+        # 由来で、bf16 経路には gen_sec が無い。外部プロセスの暴走等で
+        # wall が汚染された区間 (2026-12-13 asitop 暴走で約1/7) は、
+        # 同一タスク内の中央値の 1/3 未満として速度集計から外し、件数を
+        # 残す。出力が長いだけの生成は tok/sec が落ちないので残る。
+        speed_rows, speed_excluded = [], 0
+        by_task_rows = defaultdict(list)
+        for r in rs:
+            if r.get("tok_per_sec"):
+                by_task_rows[r["task"]].append(r)
+        for trs in by_task_rows.values():
+            med = statistics.median([r["tok_per_sec"] for r in trs])
+            for r in trs:
+                if len(trs) >= 10 and r["tok_per_sec"] < med / 3:
+                    speed_excluded += 1
+                else:
+                    speed_rows.append(r)
+        speeds = [r["chars_per_sec"] for r in speed_rows
+                  if r.get("chars_per_sec")]
+        toks = [r["tok_per_sec"] for r in speed_rows]
         # 主判定 (H1) は英語タスクのみ。日本語系は FLUNG が公式に
         # 未評価・英語中心のため、実用参考値として分けて出す。
         primary = [v for k, v in by_task.items()
@@ -73,6 +91,7 @@ def summarize(rows):
             "mean_score": round(statistics.mean(primary), 1) if primary else None,
             "chars_per_sec_median": round(statistics.median(speeds), 1) if speeds else None,
             "tok_per_sec_median": round(statistics.median(toks), 1) if toks else None,
+            "speed_excluded": speed_excluded,
         })
     return out
 
@@ -91,14 +110,17 @@ def main():
     lines = ["# FLUNG 8B vs DiffusionGemma 比較実験 結果", "",
              "## 条件", "",
              "- 同一スクリプト・同一問題集合・batch=1。詳細はプロトコル参照。",
-             "- 品質は自動採点分のみ (手採点分は別途)。速度は中央値。", "",
+             "- 品質は自動採点分のみ (手採点分は別途)。速度は中央値。",
+             "- 速度は同一タスク内中央値の1/3未満の生成を外れ値として除外"
+             " (外部プロセス干渉等による wall 汚染対策。除外件数は各行に表示)。", "",
              "## 集計", ""]
     for s in summary:
         lines.append(
             f"- {s['host']} / {s['profile']} / {s['variant']} / {s['cfg']}: "
             f"平均 {s['mean_score']} 点 {s['by_task']} 言語別 {s['by_lang']}, "
             f"{s['chars_per_sec_median']} 文字/秒, "
-            f"{s['tok_per_sec_median']} tok/秒, n={s['n']}, error={s['errors']}")
+            f"{s['tok_per_sec_median']} tok/秒, n={s['n']}, error={s['errors']}, "
+            f"速度除外={s['speed_excluded']}")
     lines += ["", "## 判定 (事前登録 H1)", "",
               "ステップ半減時の品質低下を既定設定と比較して記入すること。",
               "支持 / 不支持 / 判定不能 と根拠の数字をここに書く。", "",
