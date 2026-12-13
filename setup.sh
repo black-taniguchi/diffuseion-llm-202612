@@ -1,5 +1,5 @@
 #!/bin/bash
-# Version: 0.2.1
+# Version: 0.2.2
 # インストールとモデル取得。モデルコードは実行しない (監査は別途、手で読む)。
 # 使い方: ./setup.sh [--with-bf16]
 #
@@ -39,7 +39,8 @@ mkdir -p models
   --local-dir models/diffusiongemma-26B-A4B-it-OptiQ-4bit
 
 if [ "${1:-}" = "--with-bf16" ]; then
-  # 量子化の部分比較用 (FLUNG bf16 18GB / 4bit 6.2GB / DiffusionGemma bf16 51.6GB)
+  # 基本条件の bf16 同士 (FLUNG 18GB / DiffusionGemma 51.6GB) と
+  # 量子化の部分比較用 FLUNG 4bit (6.2GB)
   "$HF" download Xylolabs/flung-8b-MLX-4bit \
     --revision 5fc17ddadbb25fa50538fc0fb24b8f5a17a314b9 \
     --local-dir models/flung-8b-MLX-4bit
@@ -47,13 +48,14 @@ if [ "${1:-}" = "--with-bf16" ]; then
     --revision 38e2406e4850e04e78f2032a7ad4c07e57ce81fe \
     --local-dir models/flung-8b
   "$HF" download google/diffusiongemma-26B-A4B-it \
+    --revision f7f5b7f5fa82ffc52addd066915886d497f5517b \
     --local-dir models/diffusiongemma-26B-A4B-it
 fi
 
 # リビジョンとハッシュの記録 (後から同一物か検証できるように)
 .venv-flung/bin/python - <<'PY'
 # -*- coding: utf-8 -*-
-# Version: 0.2.1
+# Version: 0.2.2
 import hashlib, json, pathlib
 out = {}
 for d in sorted(pathlib.Path("models").iterdir()):

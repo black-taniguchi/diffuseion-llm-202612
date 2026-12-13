@@ -77,3 +77,38 @@
   モデル側に対応しない場合に例外を出す（0.3.2 は黙って読み飛ばしていた）。
   テキスト生成でも sidecar は読み込まれるため、ロード時にここで
   落ちる可能性は実機確認まで残る。
+
+## 追記（2026-12-13、bf16 基本条件への切り替えに伴う再監査）
+
+基本条件を bf16 同士に直したため、未確認だった bf16 経路2本を
+コードで再確認した。重みは落としていない。
+
+- **FLUNG bf16 は MPS でそのままでは落ちる。**
+  公式 `modeling_flung.py` の `_rope` が
+  `torch.arange(0, dim, 2, dtype=torch.float64, device=pos.device)`
+  で周波数を float64 で作る。Metal に float64 はなく、PyTorch の
+  MPS backend は float64 テンソルの確保自体を TypeError で拒否する
+  （公式ドキュメント明記、fallback も効かない）。つまり
+  `verify_install.py --models --all-variants` の flung-bf16 生成確認は
+  最初の forward で落ちるはずだった。
+  対策は bench.py 0.3.4 の `patch_flung_rope_for_mps`:
+  同じ float64 計算を CPU で行い、公式実装が最後に `.float()` で
+  返す float32 結果だけを MPS へ戻す。角度の精度は公式通りで、
+  ダウンロードしたモデル側コードは書き換えない。CPU/CUDA では
+  何もしない。あわせて公式 `generate_chat` が返す `n_tokens` /
+  `nfe_per_block` を記録するようになった（従来は捨てていた）。
+  実機での生成確認は未実施（帰宅後の verify が最初の実測）。
+- **DiffusionGemma bf16 は mlx-optiq ローダで読める設計になっている。**
+  ローダ `load_diffusion_gemma` は config に `quantization` が
+  無ければ量子化を適用せず、`model.sanitize` して `load_weights`
+  する。convert 側の `_load_bf16_lazy` が Google 公式 bf16 に対して
+  まったく同じ構築＋sanitize＋load_weights を行っており、量子化は
+  そこから始まる。つまり bf16 ロードは convert の前提として
+  通っている経路。vision tower は公式チェックポイントでは
+  シャード内に inline で、sidecar は無いので sidecar 解決は
+  None になる。残る実機確認は、51.6GB の `mx.eval` 実体化と
+  生成そのものだけ。
+- `google/diffusiongemma-26B-A4B-it` のリビジョンを
+  `f7f5b7f5fa82ffc52addd066915886d497f5517b` に固定した
+  （setup.sh 0.2.2）。複数の独立した派生モデルが同じ値を
+  上流リビジョンとして明記していることを確認済み。

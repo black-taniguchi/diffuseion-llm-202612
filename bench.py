@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.3.3
+# Version: 0.3.4
 """FLUNG 8B vs DiffusionGemma 比較実験ハーネス。
 
 両マシン (M1 Ultra / M5 Max) で同一条件を回すための単一スクリプト。
@@ -220,6 +220,35 @@ class MockAdapter:
         return {"text": "モック回答です。答えは 42 です。", "tokens": 12}
 
 
+def patch_flung_rope_for_mps(model):
+    """公式 modeling_flung._rope を MPS で動く形に差し替える (数値は不変)。
+
+    公式 _rope は torch.arange(..., dtype=torch.float64, device=pos.device)
+    で周波数を float64 で作る。Metal には float64 がなく、MPS では
+    TypeError になる (PyTorch MPS backend の既知の制限)。同じ float64
+    計算を CPU で行い、公式実装が最後に .float() で返す float32 の
+    結果だけを元のデバイスへ戻すので、角度の精度は公式通り保たれる。
+    ダウンロードしたモデル側コード自体は書き換えない。
+    """
+    try:
+        device = next(model.parameters()).device
+    except StopIteration:
+        return False
+    if device.type != "mps":
+        return False
+    module = sys.modules.get(type(model).__module__)
+    original = getattr(module, "_rope", None) if module else None
+    if original is None or getattr(original, "_mps_safe", False):
+        return False
+
+    def _rope_mps_safe(pos, dim, theta):
+        return original(pos.detach().to("cpu"), dim, theta).to(pos.device)
+
+    _rope_mps_safe._mps_safe = True
+    module._rope = _rope_mps_safe
+    return True
+
+
 class FlungTorchAdapter:
     """公式 bf16 (transformers + trust_remote_code)。Mac では MPS。"""
     def __init__(self, repo):
@@ -232,6 +261,7 @@ class FlungTorchAdapter:
             dtype=torch.bfloat16)
         dev = "mps" if torch.backends.mps.is_available() else "cpu"
         self.model = self.model.to(dev).eval()
+        patch_flung_rope_for_mps(self.model)
 
     def generate(self, prompt, cfg, seed):
         msgs = [{"role": "user", "content": prompt}]
@@ -239,7 +269,12 @@ class FlungTorchAdapter:
             msgs, self.tok, steps=cfg["steps"], stable_stop=cfg["stable_stop"],
             max_new_tokens=MAX_NEW_TOKENS, seed=seed)
         text = out["text"] if isinstance(out, dict) else str(out)
-        return {"text": text, "tokens": len(self.tok.encode(text))}
+        result = {"text": text,
+                  "tokens": out.get("n_tokens") if isinstance(out, dict)
+                  else len(self.tok.encode(text))}
+        if isinstance(out, dict) and out.get("nfe_per_block") is not None:
+            result["nfe_per_block"] = out["nfe_per_block"]
+        return result
 
 
 _FLUNG_STATS_RE = re.compile(
