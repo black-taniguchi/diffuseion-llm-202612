@@ -83,3 +83,18 @@ python3 verify_install.py --models --all-variants --i-audited
 
 詳細は note に書き、評価を X に投稿する（原稿は `report.py` が生成し、
 投稿は手動で確認してから）。
+
+## CUDA / Colab 版
+
+Mac 版に加え、CUDA 環境 (設計通りの公式経路) でも同一問題集合・同一スクリプトで回せる。
+`colab_cuda.ipynb` を Google Colab で開き、VRAM 80GB 級 (G4 96GB / H100 80GB / A100 80GB) の
+ランタイムで上から実行する。bf16 基本条件は Mac 版と同じで、モデルは自動ダウンロードされる
+(FLUNG 約18GB / DiffusionGemma 約52GB / Gemma 4 31B 約62GB)。
+モデルキャッシュ (`HF_HOME`) と結果 (`results/`) は Google Drive 側
+(`MyDrive/diffuseion-llm-202612/`) に置くので、ランタイム切り替えで消えない。
+VRAM が足りないランタイムでは、ダウンロード前に assert で止まる。
+
+対象 variant: `flung-bf16` (CUDA 優先、steps 16/32/64 × early stop 有無)、
+`dg-bf16-cuda` (transformers 公式経路、entropy-bound、ステップ上限 12/24/48)、
+`gemma31-bf16-cuda` (Gemma 4 31B dense AR 対照、greedy)。
+Colab では venv を作らないため `FLUNG_PYTHON=$(which python3)` で上書きする。
