@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.4.0
+# Version: 0.5.0
 """FLUNG 8B vs DiffusionGemma 比較実験ハーネス。
 
 両マシン (M1 Ultra / M5 Max) で同一条件を回すための単一スクリプト。
@@ -55,6 +55,16 @@ VARIANTS = {
         "family": "gemma", "regime": "control",
         "repo": "google/gemma-4-31B-it", "adapter": "mlx_vlm",
     },
+    # CUDA (Colab G4 / RTX PRO 6000 Blackwell) 用。
+    "dg-bf16-cuda": {
+        "family": "diffusiongemma_cuda", "regime": "cuda",
+        "repo": "google/diffusiongemma-26B-A4B-it",
+        "adapter": "dg_transformers",
+    },
+    "gemma31-bf16-cuda": {
+        "family": "gemma_cuda", "regime": "cuda",
+        "repo": "google/gemma-4-31B-it", "adapter": "gemma_transformers",
+    },
 }
 
 # スイープ軸。既定設定を先頭に置く (品質低下の基準点)。
@@ -68,6 +78,14 @@ SWEEPS = {
     ],
     "gemma": [
         {"temperature": 0.0},
+    ],
+    "gemma_cuda": [
+        {"temperature": 0.0},
+    ],
+    "diffusiongemma_cuda": [
+        {"sampler": "entropy-bound", "max_steps": 48},
+        {"sampler": "entropy-bound", "max_steps": 24},
+        {"sampler": "entropy-bound", "max_steps": 12},
     ],
     "diffusiongemma": [
         {"sampler": "confidence-threshold", "max_steps": 48},
@@ -108,6 +126,8 @@ FAMILY_PYTHON = {
         "DG_PYTHON", ROOT / ".venv-dg" / "bin" / "python")),
     "gemma": Path(os.environ.get(
         "GEMMA_PYTHON", ROOT / ".venv-dg" / "bin" / "python")),
+    "diffusiongemma_cuda": Path(os.environ.get("DG_CUDA_PYTHON", sys.executable)),
+    "gemma_cuda": Path(os.environ.get("GEMMA_CUDA_PYTHON", sys.executable)),
 }
 
 
@@ -273,7 +293,8 @@ class FlungTorchAdapter:
         self.model = AutoModel.from_pretrained(
             local_model_path(repo), trust_remote_code=True,
             dtype=torch.bfloat16)
-        dev = "mps" if torch.backends.mps.is_available() else "cpu"
+        dev = ("cuda" if torch.cuda.is_available() else
+               "mps" if torch.backends.mps.is_available() else "cpu")
         self.model = self.model.to(dev).eval()
         patch_flung_rope_for_mps(self.model)
 
@@ -426,8 +447,61 @@ class MlxVlmAdapter:
                 "tokens": getattr(out, "generation_tokens", None)}
 
 
+class DgTransformersAdapter:
+    """DiffusionGemma bf16 (transformers 公式経路、CUDA)。"""
+    def __init__(self, repo):
+        import torch
+        from transformers import DiffusionGemmaForBlockDiffusion, AutoProcessor
+        self._torch = torch
+        self.processor = AutoProcessor.from_pretrained(repo)
+        self.model = DiffusionGemmaForBlockDiffusion.from_pretrained(
+            repo, dtype=torch.bfloat16).to("cuda").eval()
+
+    def generate(self, prompt, cfg, seed):
+        self._torch.manual_seed(seed)
+        inputs = self.processor.apply_chat_template(
+            [{"role": "user", "content": prompt}], tokenize=True,
+            add_generation_prompt=True, return_dict=True,
+            return_tensors="pt").to("cuda")
+        gen_cfg = self.model.generation_config
+        gen_cfg.max_denoising_steps = cfg["max_steps"]
+        out = self.model.generate(
+            **inputs, max_new_tokens=MAX_NEW_TOKENS,
+            generation_config=gen_cfg)
+        seq = out.sequences[0] if hasattr(out, "sequences") else out[0]
+        text = self.processor.decode(seq, skip_special_tokens=True)
+        return {"text": strip_gemma_channels(text),
+                "tokens": int(seq.shape[-1])}
+
+
+class GemmaTransformersAdapter:
+    """Gemma 4 31B bf16 (transformers、CUDA)。対照実験用。"""
+    def __init__(self, repo):
+        import torch
+        from transformers import AutoModelForImageTextToText, AutoProcessor
+        self._torch = torch
+        self.processor = AutoProcessor.from_pretrained(repo)
+        self.model = AutoModelForImageTextToText.from_pretrained(
+            repo, dtype=torch.bfloat16).to("cuda").eval()
+
+    def generate(self, prompt, cfg, seed):
+        self._torch.manual_seed(seed)
+        inputs = self.processor.apply_chat_template(
+            [{"role": "user", "content": prompt}], tokenize=True,
+            add_generation_prompt=True, return_dict=True,
+            return_tensors="pt").to("cuda")
+        out = self.model.generate(
+            **inputs, max_new_tokens=MAX_NEW_TOKENS, do_sample=False)
+        seq = out[0][inputs["input_ids"].shape[-1]:]
+        text = self.processor.decode(seq, skip_special_tokens=True)
+        return {"text": strip_gemma_channels(text),
+                "tokens": int(seq.shape[-1])}
+
+
 ADAPTERS = {"flung_torch": FlungTorchAdapter, "flung_mlx": FlungMlxAdapter,
-            "optiq": OptiqAdapter, "mlx_vlm": MlxVlmAdapter}
+            "optiq": OptiqAdapter, "mlx_vlm": MlxVlmAdapter,
+            "dg_transformers": DgTransformersAdapter,
+            "gemma_transformers": GemmaTransformersAdapter}
 
 
 # ---- 実行 -----------------------------------------------------------------
