@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.5.0
+# Version: 0.5.1
 """FLUNG 8B vs DiffusionGemma 比較実験ハーネス。
 
 両マシン (M1 Ultra / M5 Max) で同一条件を回すための単一スクリプト。
@@ -469,6 +469,9 @@ class DgTransformersAdapter:
             **inputs, max_new_tokens=MAX_NEW_TOKENS,
             generation_config=gen_cfg)
         seq = out.sequences[0] if hasattr(out, "sequences") else out[0]
+        # sequences はプロンプト込み (公式例も [input_len:] で切る)。
+        # 切らないと採点・jp_ratio・tok/sec がプロンプトで汚れる。
+        seq = seq[inputs["input_ids"].shape[-1]:]
         text = self.processor.decode(seq, skip_special_tokens=True)
         return {"text": strip_gemma_channels(text),
                 "tokens": int(seq.shape[-1])}
