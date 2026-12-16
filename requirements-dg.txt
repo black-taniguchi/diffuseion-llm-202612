@@ -7,3 +7,6 @@ mlx-optiq==0.8.11
 numpy
 huggingface_hub
 datasets
+
+# Gemma 4 31B 対照実験 (mlx-vlm)
+mlx-vlm

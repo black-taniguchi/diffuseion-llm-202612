@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Version: 0.3.4
+# Version: 0.4.0
 """FLUNG 8B vs DiffusionGemma 比較実験ハーネス。
 
 両マシン (M1 Ultra / M5 Max) で同一条件を回すための単一スクリプト。
@@ -49,6 +49,12 @@ VARIANTS = {
         "family": "diffusiongemma", "regime": "quant",
         "repo": "google/diffusiongemma-26B-A4B-it", "adapter": "optiq",
     },
+    # 対照実験: 拡散化していない dense AR (Gemma 4 31B)。
+    # ローカル配置は models/google/gemma-4-31B-it (シンボリックリンク可)。
+    "gemma31-bf16": {
+        "family": "gemma", "regime": "control",
+        "repo": "google/gemma-4-31B-it", "adapter": "mlx_vlm",
+    },
 }
 
 # スイープ軸。既定設定を先頭に置く (品質低下の基準点)。
@@ -59,6 +65,9 @@ SWEEPS = {
         {"steps": 16, "stable_stop": 4},
         {"steps": 32, "stable_stop": 0},
         {"steps": 64, "stable_stop": 0},
+    ],
+    "gemma": [
+        {"temperature": 0.0},
     ],
     "diffusiongemma": [
         {"sampler": "confidence-threshold", "max_steps": 48},
@@ -97,11 +106,16 @@ FAMILY_PYTHON = {
         "FLUNG_PYTHON", ROOT / ".venv-flung" / "bin" / "python")),
     "diffusiongemma": Path(os.environ.get(
         "DG_PYTHON", ROOT / ".venv-dg" / "bin" / "python")),
+    "gemma": Path(os.environ.get(
+        "GEMMA_PYTHON", ROOT / ".venv-dg" / "bin" / "python")),
 }
 
 
 def local_model_path(repo):
     """setup.sh が落としたローカルコピーがあればそちらを使う (オフライン可)。"""
+    nested = MODELS_DIR / repo
+    if nested.exists():
+        return str(nested)
     d = MODELS_DIR / repo.split("/")[-1]
     return str(d) if d.exists() else repo
 
@@ -383,8 +397,37 @@ class OptiqAdapter:
                     last, "diffusion_denoising_steps", None)}
 
 
+class MlxVlmAdapter:
+    """Gemma 4 31B dense AR (mlx-vlm)。対照実験用。
+
+    temperature=0 (greedy) で DiffusionGemma 側の既定に合わせる。
+    thinking は使わない (チャットテンプレート既定)。
+    """
+    def __init__(self, repo):
+        import mlx.core as mx
+        from mlx_vlm import load, generate
+        from mlx_vlm.prompt_utils import apply_chat_template
+        self._mx = mx
+        self._generate = generate
+        self._apply = apply_chat_template
+        self.model, self.processor = load(local_model_path(repo))
+
+    def generate(self, prompt, cfg, seed):
+        self._mx.random.seed(seed)
+        formatted = self._apply(self.processor, self.model.config, prompt)
+        out = self._generate(
+            model=self.model, processor=self.processor, prompt=formatted,
+            max_tokens=MAX_NEW_TOKENS,
+            temperature=cfg.get("temperature", 0.0), verbose=False)
+        text = getattr(out, "text", None)
+        if text is None:
+            text = str(out)
+        return {"text": strip_gemma_channels(text),
+                "tokens": getattr(out, "generation_tokens", None)}
+
+
 ADAPTERS = {"flung_torch": FlungTorchAdapter, "flung_mlx": FlungMlxAdapter,
-            "optiq": OptiqAdapter}
+            "optiq": OptiqAdapter, "mlx_vlm": MlxVlmAdapter}
 
 
 # ---- 実行 -----------------------------------------------------------------
